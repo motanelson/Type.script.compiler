@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TS → JS Converter IDE</title>
+  <!-- Official TypeScript Compiler (browser bundle) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/typescript/5.4.5/typescript.min.js"></script>
+  <style>
+    :root {
+      --bg-app: #ffffff;
+      --bg-toolbar: #f8fafc;
+      --bg-sidebar: #f8fafc;
+      --bg-gutter: #ffffff;
+      --bg-hover: #f1f5f9;
+      --bg-active: #e0f2fe;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --text-line: #94a3b8;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --success: #16a34a;
+      --success-bg: #f0fdf4;
+      --error: #dc2626;
+      --error-bg: #fef2f2;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.5;
+      overflow: hidden;
+    }
+
+    .ide-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      background: var(--bg-app);
+    }
+
+    /* Top Toolbar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 16px;
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badges {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 12px;
+    }
+
+    .badge-ts {
+      background: #3178c6;
+      color: #ffffff;
+      padding: 3px 7px;
+      border-radius: 4px;
+    }
+
+    .badge-arrow {
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .badge-js {
+      background: #f7df1e;
+      color: #111827;
+      padding: 3px 7px;
+      border-radius: 4px;
+      border: 1px solid #e5cc14;
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .compiler-version {
+      font-size: 11px;
+      color: var(--text-muted);
+      background: #ffffff;
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    select {
+      background: #ffffff;
+      color: var(--text-main);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      outline: none;
+    }
+
+    select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      color: var(--text-main);
+      font-size: 12px;
+      user-select: none;
+    }
+
+    .checkbox-label input {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 11px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--text-main);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      background: var(--bg-hover);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    /* Main Workspace */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      background: var(--bg-app);
+    }
+
+    /* Left Sidebar: Examples Explorer */
+    .sidebar {
+      width: 230px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    .sidebar-header {
+      padding: 10px 14px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .example-list {
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .example-item {
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .example-item:hover {
+      background: #ffffff;
+      border-color: var(--border);
+    }
+
+    .example-item.active {
+      background: #ffffff;
+      border-color: var(--accent);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    }
+
+    .example-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .example-item.active .example-title {
+      color: var(--accent);
+    }
+
+    .example-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    /* Dual Editor Panes */
+    .panes {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-width: 0;
+      min-height: 0;
+      background: #ffffff;
+    }
+
+    .pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: #ffffff;
+    }
+
+    .pane:first-child {
+      border-right: 1px solid var(--border);
+    }
+
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      height: 36px;
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tab-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 10px;
+      background: #ffffff;
+      border-right: 1px solid var(--border);
+      border-left: 1px solid var(--border);
+      border-top: 2px solid var(--accent);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-main);
+      margin-left: -12px;
+    }
+
+    .tab-pill.js-tab {
+      border-top-color: #eab308;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .dot-ts { background: #3178c6; }
+    .dot-js { background: #eab308; }
+
+    .pane-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-xs {
+      padding: 3px 8px;
+      font-size: 11px;
+      border-radius: 4px;
+    }
+
+    /* Code Area with Line Numbers */
+    .editor-container {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+      background: #ffffff;
+      overflow: hidden;
+    }
+
+    .line-numbers {
+      width: 46px;
+      flex-shrink: 0;
+      padding: 14px 8px 14px 0;
+      background: var(--bg-gutter);
+      border-right: 1px solid #f1f5f9;
+      color: var(--text-line);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      text-align: right;
+      user-select: none;
+      overflow: hidden;
+    }
+
+    .ts-textarea {
+      flex: 1;
+      border: none;
+      outline: none;
+      resize: none;
+      padding: 14px 16px;
+      background: #ffffff;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      tab-size: 2;
+      white-space: pre;
+      overflow: auto;
+    }
+
+    .js-output-box {
+      flex: 1;
+      margin: 0;
+      padding: 14px 16px;
+      background: #ffffff;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      overflow: auto;
+      white-space: pre;
+      tab-size: 2;
+    }
+
+    /* Light IDE Syntax Highlighting Tokens */
+    .tok-comment { color: #6a737d; font-style: italic; }
+    .tok-string  { color: #0a7d33; }
+    .tok-keyword { color: #7c3aed; font-weight: 500; }
+    .tok-number  { color: #0369a1; }
+    .tok-builtin { color: #b45309; }
+    .tok-func    { color: #1d4ed8; }
+
+    /* Diagnostics Panel */
+    .diagnostics-bar {
+      display: none;
+      padding: 6px 16px;
+      background: var(--error-bg);
+      border-top: 1px solid #fecaca;
+      color: var(--error);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      max-height: 90px;
+      overflow-y: auto;
+    }
+
+    .diagnostics-bar.visible {
+      display: block;
+    }
+
+    /* Bottom Status Bar */
+    .statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 14px;
+      background: var(--bg-toolbar);
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .status-left, .status-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 4px;
+    }
+
+    .status-ok {
+      color: var(--success);
+      background: var(--success-bg);
+    }
+
+    .status-err {
+      color: var(--error);
+      background: var(--error-bg);
+    }
+
+    .status-warn {
+      color: var(--warn);
+      background: var(--warn-bg);
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 900px) {
+      .workspace {
+        flex-direction: column;
+      }
+      .sidebar {
+        width: 100%;
+        max-height: 140px;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .example-list {
+        flex-direction: row;
+        overflow-x: auto;
+      }
+      .example-item {
+        min-width: 190px;
+      }
+      .panes {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 1fr;
+      }
+      .pane:first-child {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ide-shell">
+    <!-- Top IDE Toolbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badges">
+          <span class="badge-ts">TS</span>
+          <span class="badge-arrow">→</span>
+          <span class="badge-js">JS</span>
+        </div>
+        <span class="brand-title">TypeScript to JavaScript IDE</span>
+        <span class="compiler-version" id="tsVersionBadge">Loading compiler…</span>
+      </div>
+
+      <div class="controls">
+        <label class="control-group">
+          <span>Target:</span>
+          <select id="targetSelect">
+            <option value="ES2022" selected>ES2022</option>
+            <option value="ES2020">ES2020</option>
+            <option value="ES2017">ES2017</option>
+            <option value="ES5">ES5</option>
+          </select>
+        </label>
+
+        <label class="control-group">
+          <span>Module:</span>
+          <select id="moduleSelect">
+            <option value="ESNext" selected>ESNext</option>
+            <option value="CommonJS">CommonJS</option>
+            <option value="None">None</option>
+          </select>
+        </label>
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="removeCommentsCheck" />
+          Remove comments
+        </label>
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="autoConvertCheck" checked />
+          Auto-convert
+        </label>
+
+        <button class="btn btn-primary" id="convertBtn" title="Convert TypeScript to JavaScript">
+          ▶ Convert
+        </button>
+      </div>
+    </header>
+
+    <!-- Main IDE Workspace -->
+    <div class="workspace">
+      <!-- Examples Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-header">TypeScript Examples</div>
+        <div class="example-list" id="exampleList"></div>
+      </aside>
+
+      <!-- Dual Code Panes -->
+      <main class="panes">
+        <!-- Input TypeScript Pane -->
+        <section class="pane">
+          <div class="pane-header">
+            <div class="tab-pill">
+              <span class="dot dot-ts"></span>
+              <span>input.ts</span>
+            </div>
+            <div class="pane-actions">
+              <button class="btn btn-xs" id="clearInputBtn">Clear</button>
+              <button class="btn btn-xs" id="copyTsBtn">Copy TS</button>
+            </div>
+          </div>
+          <div class="editor-container">
+            <div class="line-numbers" id="tsLineNumbers">1</div>
+            <textarea
+              id="tsInput"
+              class="ts-textarea"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              placeholder="Write or paste TypeScript code here..."
+            ></textarea>
+          </div>
+        </section>
+
+        <!-- Output JavaScript Pane -->
+        <section class="pane">
+          <div class="pane-header">
+            <div class="tab-pill js-tab">
+              <span class="dot dot-js"></span>
+              <span>output.js</span>
+            </div>
+            <div class="pane-actions">
+              <button class="btn btn-xs" id="copyJsBtn">Copy JS</button>
+              <button class="btn btn-xs" id="downloadJsBtn">Download .js</button>
+            </div>
+          </div>
+          <div class="editor-container">
+            <div class="line-numbers" id="jsLineNumbers">1</div>
+            <pre id="jsOutput" class="js-output-box" aria-live="polite"></pre>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Compiler Diagnostics -->
+    <div class="diagnostics-bar" id="diagnosticsBar"></div>
+
+    <!-- Bottom Status Bar -->
+    <footer class="statusbar">
+      <div class="status-left">
+        <span class="status-badge status-ok" id="statusBadge">● Ready</span>
+        <span id="compileTiming">0 ms</span>
+      </div>
+      <div class="status-right">
+        <span id="tsStats">TS: 0 lines, 0 chars</span>
+        <span id="jsStats">JS: 0 lines, 0 chars</span>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // Curated TypeScript examples
+    const EXAMPLES = [
+      {
+        id: "interfaces",
+        title: "Interfaces & Types",
+        desc: "Union types, optional fields, and typed functions",
+        code: `// Interfaces & Type Aliases
+type Role = "admin" | "editor" | "viewer";
+
+interface User {
+  readonly id: number;
+  name: string;
+  email?: string;
+  role: Role;
+}
+
+function greetUser(user: User): string {
+  const contact = user.email ?? "no email provided";
+  return \`Hello, \${user.name} (\${user.role}) - \${contact}\`;
+}
+
+const currentUser: User = {
+  id: 101,
+  name: "Alice Johnson",
+  role: "admin",
+};
+
+console.log(greetUser(currentUser));`
+      },
+      {
+        id: "classes",
+        title: "Classes & Modifiers",
+        desc: "Access modifiers, readonly, and inheritance",
+        code: `// Classes, Access Modifiers & Inheritance
+class BankAccount {
+  private balance: number;
+
+  constructor(
+    public readonly owner: string,
+    initialBalance: number = 0
+  ) {
+    this.balance = initialBalance;
+  }
+
+  public deposit(amount: number): void {
+    if (amount <= 0) {
+      throw new Error("Deposit must be positive.");
+    }
+    this.balance += amount;
+  }
+
+  public getBalance(): number {
+    return this.balance;
+  }
+}
+
+class SavingsAccount extends BankAccount {
+  constructor(owner: string, initialBalance: number, private rate: number) {
+    super(owner, initialBalance);
+  }
+
+  public applyInterest(): number {
+    const interest = this.getBalance() * this.rate;
+    this.deposit(interest);
+    return this.getBalance();
+  }
+}
+
+const savings = new SavingsAccount("Marcus", 1000, 0.05);
+console.log("New Balance:", savings.applyInterest());`
+      },
+      {
+        id: "generics",
+        title: "Enums & Generics",
+        desc: "Numeric enums and reusable generic containers",
+        code: `// Enums & Generic Types
+enum HttpStatus {
+  OK = 200,
+  Created = 201,
+  BadRequest = 400,
+  NotFound = 404,
+}
+
+interface ApiResponse<T> {
+  status: HttpStatus;
+  data: T;
+  timestamp: string;
+}
+
+function createResponse<T>(data: T, status: HttpStatus = HttpStatus.OK): ApiResponse<T> {
+  return {
+    status,
+    data,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+interface Product {
+  sku: string;
+  price: number;
+}
+
+const response = createResponse<Product>({ sku: "KB-900", price: 129.99 }, HttpStatus.Created);
+console.log(response);`
+      },
+      {
+        id: "async",
+        title: "Async / Await API",
+        desc: "Typed Promises and async/await error handling",
+        code: `// Async/Await with Typed Responses
+interface TodoItem {
+  userId: number;
+  id: number;
+  title: string;
+  completed: boolean;
+}
+
+async function fetchTodo(id: number): Promise<TodoItem | null> {
+  try {
+    const res = await fetch(\`https://jsonplaceholder.typicode.com/todos/\${id}\`);
+    if (!res.ok) {
+      throw new Error(\`HTTP error: \${res.status}\`);
+    }
+    const todo = (await res.json()) as TodoItem;
+    return todo;
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("Failed to fetch todo:", message);
+    return null;
+  }
+}
+
+fetchTodo(1).then((item) => {
+  if (item) {
+    console.log(\`[\${item.completed ? "x" : " "}] \${item.title}\`);
+  }
+});`
+      },
+      {
+        id: "typeguards",
+        title: "Type Guards & Utilities",
+        desc: "Discriminated unions, predicates, and Partial<T>",
+        code: `// Discriminated Unions, Type Guards & Utility Types
+interface Circle {
+  kind: "circle";
+  radius: number;
+}
+
+interface Rectangle {
+  kind: "rectangle";
+  width: number;
+  height: number;
+}
+
+type Shape = Circle | Rectangle;
+
+function isCircle(shape: Shape): shape is Circle {
+  return shape.kind === "circle";
+}
+
+function calculateArea(shape: Shape): number {
+  if (isCircle(shape)) {
+    return Math.PI * shape.radius ** 2;
+  }
+  return shape.width * shape.height;
+}
+
+function updateShape<T extends Shape>(shape: T, patch: Partial<T>): T {
+  return { ...shape, ...patch };
+}
+
+const rect: Rectangle = { kind: "rectangle", width: 10, height: 5 };
+const resized = updateShape(rect, { width: 20 });
+console.log("Area:", calculateArea(resized));`
+      }
+    ];
+
+    // DOM References
+    const tsInput = document.getElementById("tsInput");
+    const jsOutput = document.getElementById("jsOutput");
+    const tsLineNumbers = document.getElementById("tsLineNumbers");
+    const jsLineNumbers = document.getElementById("jsLineNumbers");
+    const exampleList = document.getElementById("exampleList");
+    const targetSelect = document.getElementById("targetSelect");
+    const moduleSelect = document.getElementById("moduleSelect");
+    const removeCommentsCheck = document.getElementById("removeCommentsCheck");
+    const autoConvertCheck = document.getElementById("autoConvertCheck");
+    const convertBtn = document.getElementById("convertBtn");
+    const clearInputBtn = document.getElementById("clearInputBtn");
+    const copyTsBtn = document.getElementById("copyTsBtn");
+    const copyJsBtn = document.getElementById("copyJsBtn");
+    const downloadJsBtn = document.getElementById("downloadJsBtn");
+    const diagnosticsBar = document.getElementById("diagnosticsBar");
+    const statusBadge = document.getElementById("statusBadge");
+    const compileTiming = document.getElementById("compileTiming");
+    const tsStats = document.getElementById("tsStats");
+    const jsStats = document.getElementById("jsStats");
+    const tsVersionBadge = document.getElementById("tsVersionBadge");
+
+    let rawJsOutput = "";
+    let activeExampleId = EXAMPLES[0].id;
+
+    // Escape HTML characters safely
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    // Single-pass lightweight JavaScript syntax highlighter (Light IDE theme)
+    function highlightJS(code) {
+      if (!code) return "";
+      const tokenRegex =
+        /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|(`(?:\\[\s\S]|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b(0x[\da-fA-F]+|0b[01]+|0o[0-7]+|\d+(?:\.\d+)?(?:e[+-]?\d+)?)\b|\b(async|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|export|extends|false|finally|for|from|function|if|import|in|instanceof|let|new|null|of|return|static|super|switch|this|throw|true|try|typeof|undefined|var|void|while|with|yield)\b|\b(Array|Boolean|console|Date|Error|JSON|Map|Math|Number|Object|Promise|RegExp|Set|String|Symbol|window|document)\b|\b([a-zA-Z_$][\w$]*)(?=\s*\()/g;
+
+      let result = "";
+      let lastIndex = 0;
+      let match;
+
+      while ((match = tokenRegex.exec(code)) !== null) {
+        if (match.index > lastIndex) {
+          result += escapeHtml(code.slice(lastIndex, match.index));
+        }
+
+        const [full, comment, str, num, kw, builtin, func] = match;
+        const safe = escapeHtml(full);
+
+        if (comment) {
+          result += `<span class="tok-comment">${safe}</span>`;
+        } else if (str) {
+          result += `<span class="tok-string">${safe}</span>`;
+        } else if (num) {
+          result += `<span class="tok-number">${safe}</span>`;
+        } else if (kw) {
+          result += `<span class="tok-keyword">${safe}</span>`;
+        } else if (builtin) {
+          result += `<span class="tok-builtin">${safe}</span>`;
+        } else if (func) {
+          result += `<span class="tok-func">${safe}</span>`;
+        } else {
+          result += safe;
+        }
+
+        lastIndex = tokenRegex.lastIndex;
+      }
+
+      if (lastIndex < code.length) {
+        result += escapeHtml(code.slice(lastIndex));
+      }
+
+      return result;
+    }
+
+    // Update line numbers for a pane
+    function updateLineNumbers(el, text) {
+      const count = text ? text.split("\n").length : 1;
+      let lines = "";
+      for (let i = 1; i <= count; i++) {
+        lines += i + "\n";
+      }
+      el.textContent = lines;
+    }
+
+    // Map dropdown strings to TypeScript enums
+    function getCompilerOptions() {
+      if (typeof ts === "undefined") return {};
+
+      const targetMap = {
+        ES2022: ts.ScriptTarget.ES2022,
+        ES2020: ts.ScriptTarget.ES2020,
+        ES2017: ts.ScriptTarget.ES2017,
+        ES5: ts.ScriptTarget.ES5,
+      };
+
+      const moduleMap = {
+        ESNext: ts.ModuleKind.ESNext,
+        CommonJS: ts.ModuleKind.CommonJS,
+        None: ts.ModuleKind.None,
+      };
+
+      return {
+        target: targetMap[targetSelect.value] ?? ts.ScriptTarget.ES2022,
+        module: moduleMap[moduleSelect.value] ?? ts.ModuleKind.ESNext,
+        removeComments: removeCommentsCheck.checked,
+        strict: true,
+        esModuleInterop: true,
+        experimentalDecorators: true,
+      };
+    }
+
+    // Convert TypeScript to JavaScript
+    function convertCode() {
+      const source = tsInput.value;
+      updateLineNumbers(tsLineNumbers, source);
+
+      const start = performance.now();
+
+      if (typeof ts === "undefined") {
+        statusBadge.className = "status-badge status-warn";
+        statusBadge.textContent = "▲ TypeScript CDN unavailable";
+        rawJsOutput = "// Unable to load TypeScript compiler from CDN.\n// Check your internet connection and reload the page.";
+        jsOutput.innerHTML = highlightJS(rawJsOutput);
+        updateLineNumbers(jsLineNumbers, rawJsOutput);
+        return;
+      }
+
+      try {
+        const result = ts.transpileModule(source, {
+          compilerOptions: getCompilerOptions(),
+          reportDiagnostics: true,
+          fileName: "input.ts",
+        });
+
+        rawJsOutput = result.outputText.replace(/\n$/, "");
+        jsOutput.innerHTML = highlightJS(rawJsOutput);
+        updateLineNumbers(jsLineNumbers, rawJsOutput);
+
+        const elapsed = (performance.now() - start).toFixed(1);
+        compileTiming.textContent = `Compiled in ${elapsed} ms`;
+
+        const diagnostics = result.diagnostics || [];
+        if (diagnostics.length > 0) {
+          const messages = diagnostics.map((d) => {
+            const msg = ts.flattenDiagnosticMessageText(d.messageText, "\n");
+            if (d.file && typeof d.start === "number") {
+              const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
+              return `Line ${line + 1}, Col ${character + 1}: ${msg}`;
+            }
+            return msg;
+          });
+          diagnosticsBar.textContent = messages.join("\n");
+          diagnosticsBar.classList.add("visible");
+          statusBadge.className = "status-badge status-err";
+          statusBadge.textContent = `✕ ${diagnostics.length} syntax issue${diagnostics.length > 1 ? "s" : ""}`;
+        } else {
+          diagnosticsBar.textContent = "";
+          diagnosticsBar.classList.remove("visible");
+          statusBadge.className = "status-badge status-ok";
+          statusBadge.textContent = "● Compiled cleanly";
+        }
+      } catch (err) {
+        diagnosticsBar.textContent = err.message || String(err);
+        diagnosticsBar.classList.add("visible");
+        statusBadge.className = "status-badge status-err";
+        statusBadge.textContent = "✕ Conversion error";
+      }
+
+      const tsLines = source ? source.split("\n").length : 0;
+      const jsLines = rawJsOutput ? rawJsOutput.split("\n").length : 0;
+      tsStats.textContent = `TS: ${tsLines} lines, ${source.length} chars`;
+      jsStats.textContent = `JS: ${jsLines} lines, ${rawJsOutput.length} chars`;
+    }
+
+    // Render sidebar examples
+    function renderExamples() {
+      exampleList.innerHTML = "";
+      EXAMPLES.forEach((ex) => {
+        const btn = document.createElement("button");
+        btn.className = `example-item ${ex.id === activeExampleId ? "active" : ""}`;
+        btn.innerHTML = `
+          <span class="example-title">${escapeHtml(ex.title)}</span>
+          <span class="example-desc">${escapeHtml(ex.desc)}</span>
+        `;
+        btn.addEventListener("click", () => {
+          activeExampleId = ex.id;
+          tsInput.value = ex.code;
+          renderExamples();
+          convertCode();
+        });
+        exampleList.appendChild(btn);
+      });
+    }
+
+    // Copy helper with visual feedback
+    async function copyWithFeedback(button, text, originalLabel) {
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "Copied!";
+        setTimeout(() => {
+          button.textContent = originalLabel;
+        }, 1200);
+      } catch {
+        button.textContent = "Failed";
+        setTimeout(() => {
+          button.textContent = originalLabel;
+        }, 1200);
+      }
+    }
+
+    // Synchronize line-number scroll with editor/output scroll
+    tsInput.addEventListener("scroll", () => {
+      tsLineNumbers.scrollTop = tsInput.scrollTop;
+    });
+
+    jsOutput.addEventListener("scroll", () => {
+      jsLineNumbers.scrollTop = jsOutput.scrollTop;
+    });
+
+    // Support Tab key indentation inside TS editor
+    tsInput.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const start = tsInput.selectionStart;
+        const end = tsInput.selectionEnd;
+        tsInput.value = tsInput.value.substring(0, start) + "  " + tsInput.value.substring(end);
+        tsInput.selectionStart = tsInput.selectionEnd = start + 2;
+        if (autoConvertCheck.checked) convertCode();
+        else updateLineNumbers(tsLineNumbers, tsInput.value);
+      }
+    });
+
+    // Input & option listeners
+    tsInput.addEventListener("input", () => {
+      updateLineNumbers(tsLineNumbers, tsInput.value);
+      if (autoConvertCheck.checked) convertCode();
+    });
+
+    [targetSelect, moduleSelect, removeCommentsCheck].forEach((el) => {
+      el.addEventListener("change", convertCode);
+    });
+
+    convertBtn.addEventListener("click", convertCode);
+
+    clearInputBtn.addEventListener("click", () => {
+      tsInput.value = "";
+      convertCode();
+      tsInput.focus();
+    });
+
+    copyTsBtn.addEventListener("click", () => {
+      copyWithFeedback(copyTsBtn, tsInput.value, "Copy TS");
+    });
+
+    copyJsBtn.addEventListener("click", () => {
+      copyWithFeedback(copyJsBtn, rawJsOutput, "Copy JS");
+    });
+
+    downloadJsBtn.addEventListener("click", () => {
+      const blob = new Blob([rawJsOutput + "\n"], { type: "text/javascript;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "output.js";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Initialize IDE
+    window.addEventListener("DOMContentLoaded", () => {
+      if (typeof ts !== "undefined") {
+        tsVersionBadge.textContent = `TypeScript v${ts.version}`;
+      } else {
+        tsVersionBadge.textContent = "Offline / No Compiler";
+      }
+
+      tsInput.value = EXAMPLES[0].code;
+      renderExamples();
+      convertCode();
+    });
+  </script>
+</body>
+</html>
